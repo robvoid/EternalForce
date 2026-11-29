@@ -441,5 +441,22 @@ DEFINE_ACTION_FUNCTION skills BEGIN
 
 	/* 高阶 */
 	INCLUDE ~%LIBS%/skills_HLA.tph~
+
+	/* 次要类型（MSECTYPE.2DA：7=战斗防护 1=法术防护 6=咒法） */
+	ACTION_FOR_EACH file IN c4ef101 c4ef102 c4ef103 c4ef104 c4ef204 c4ef205 BEGIN
+		COPY_EXISTING ~%file%.spl~ override
+			WRITE_BYTE 0x27 7
+		BUT_ONLY
+	END
+	ACTION_FOR_EACH file IN c4ef402 c4ef403 BEGIN
+		COPY_EXISTING ~%file%.spl~ override
+			WRITE_BYTE 0x27 1
+		BUT_ONLY
+	END
+	ACTION_FOR_EACH file IN c4ef604 c4ef704 BEGIN
+		COPY_EXISTING ~%file%.spl~ override
+			WRITE_BYTE 0x27 6
+		BUT_ONLY
+	END
 	
 END
