@@ -1,6 +1,10 @@
 
 ACTION_IF !VARIABLE_IS_SET always_once_section BEGIN
 	OUTER_SET always_once_section = 1
+
+	// 光剑给/收改由 EEex Lua（lua/M_C4EF.lua）负责，省掉 sabre_check 的 32×5 条脚本块。
+	// 回退：把这里改成 0 重装，脚本块原样回来（Lua 文件也不再安装）。
+	OUTER_SET c4ef_lua_sabre = 1
 		
 	OUTER_SPRINT LIBS				~%mod_root%/lib~
 	OUTER_SPRINT SCRIPTS		~%mod_root%/baf~

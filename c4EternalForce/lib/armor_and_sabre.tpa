@@ -23,6 +23,7 @@ DEFINE_ACTION_FUNCTION armor_and_sabre BEGIN
 	//标注高阶表
 	COPY_EXISTING_REGEXP GLOB ~c4efPF[1-3]0.spl~ override
 		LPF ADD_SPELL_EFFECT INT_VAR opcode=313 target=2 timing=9 STR_VAR resource=~%SOURCE_RES%~ END
+		LPF ADD_SPELL_EFFECT INT_VAR opcode=402 target=2 timing=0 duration=0 STR_VAR resource=~C4EFSYNC~ END
 
 	/* 双手 */
 	LAF CREATE_EMPTY_SPELL STR_VAR name=c4efPF11 END

@@ -1,0 +1,101 @@
+//光剑轻量巡检（EEex 模式）：每秒最多一次，发现问题就施放 c4efSabF
+//  c4efSabF = 剥掉全部光剑 + 把 c4EF_SaberKit 归零 + 402 触发 M_C4EF.lua 重发
+//  块 1：同一把光剑超过 1 把（去重）
+//  块 2：没同步到任何宗派（c4EF_SaberKit=0）却还带着光剑（错宗派收缴）
+// 正常角色 c4EF_SaberKit>0，块 2 在第一个触发就短路，不会做背包扫描。
+
+IF
+	!GlobalTimerNotExpired("c4EF_SabFix","Global")
+	OR(32)
+		NumItemsGT("c4efJW1A",Player%PN%,1)
+		NumItemsGT("c4efJW1B",Player%PN%,1)
+		NumItemsGT("c4efJW1C",Player%PN%,1)
+		NumItemsGT("c4efJW1D",Player%PN%,1)
+		NumItemsGT("c4efJW2A",Player%PN%,1)
+		NumItemsGT("c4efJW2B",Player%PN%,1)
+		NumItemsGT("c4efJW2C",Player%PN%,1)
+		NumItemsGT("c4efJW2D",Player%PN%,1)
+		NumItemsGT("c4efJW3A",Player%PN%,1)
+		NumItemsGT("c4efJW3B",Player%PN%,1)
+		NumItemsGT("c4efJW3C",Player%PN%,1)
+		NumItemsGT("c4efJW3D",Player%PN%,1)
+		NumItemsGT("c4efJW4A",Player%PN%,1)
+		NumItemsGT("c4efJW4B",Player%PN%,1)
+		NumItemsGT("c4efJW4C",Player%PN%,1)
+		NumItemsGT("c4efJW4D",Player%PN%,1)
+		NumItemsGT("c4efSW1A",Player%PN%,1)
+		NumItemsGT("c4efSW1B",Player%PN%,1)
+		NumItemsGT("c4efSW1C",Player%PN%,1)
+		NumItemsGT("c4efSW1D",Player%PN%,1)
+		NumItemsGT("c4efSW2A",Player%PN%,1)
+		NumItemsGT("c4efSW2B",Player%PN%,1)
+		NumItemsGT("c4efSW2C",Player%PN%,1)
+		NumItemsGT("c4efSW2D",Player%PN%,1)
+		NumItemsGT("c4efSW3A",Player%PN%,1)
+		NumItemsGT("c4efSW3B",Player%PN%,1)
+		NumItemsGT("c4efSW3C",Player%PN%,1)
+		NumItemsGT("c4efSW3D",Player%PN%,1)
+		NumItemsGT("c4efSW4A",Player%PN%,1)
+		NumItemsGT("c4efSW4B",Player%PN%,1)
+		NumItemsGT("c4efSW4C",Player%PN%,1)
+		NumItemsGT("c4efSW4D",Player%PN%,1)
+THEN
+	RESPONSE #100
+		SetGlobalTimer("c4EF_SabFix","Global",1)
+		ReallyForceSpellRES("c4efSabF",Player%PN%)
+		Continue()
+END
+
+IF
+	!GlobalTimerNotExpired("c4EF_SabFix","Global")
+	TriggerOverride(Player%PN%,Global("c4EF_SaberKit","Locals",0))
+	OR(32)
+		HasItem("c4efJW1A",Player%PN%)
+		HasItem("c4efJW1B",Player%PN%)
+		HasItem("c4efJW1C",Player%PN%)
+		HasItem("c4efJW1D",Player%PN%)
+		HasItem("c4efJW2A",Player%PN%)
+		HasItem("c4efJW2B",Player%PN%)
+		HasItem("c4efJW2C",Player%PN%)
+		HasItem("c4efJW2D",Player%PN%)
+		HasItem("c4efJW3A",Player%PN%)
+		HasItem("c4efJW3B",Player%PN%)
+		HasItem("c4efJW3C",Player%PN%)
+		HasItem("c4efJW3D",Player%PN%)
+		HasItem("c4efJW4A",Player%PN%)
+		HasItem("c4efJW4B",Player%PN%)
+		HasItem("c4efJW4C",Player%PN%)
+		HasItem("c4efJW4D",Player%PN%)
+		HasItem("c4efSW1A",Player%PN%)
+		HasItem("c4efSW1B",Player%PN%)
+		HasItem("c4efSW1C",Player%PN%)
+		HasItem("c4efSW1D",Player%PN%)
+		HasItem("c4efSW2A",Player%PN%)
+		HasItem("c4efSW2B",Player%PN%)
+		HasItem("c4efSW2C",Player%PN%)
+		HasItem("c4efSW2D",Player%PN%)
+		HasItem("c4efSW3A",Player%PN%)
+		HasItem("c4efSW3B",Player%PN%)
+		HasItem("c4efSW3C",Player%PN%)
+		HasItem("c4efSW3D",Player%PN%)
+		HasItem("c4efSW4A",Player%PN%)
+		HasItem("c4efSW4B",Player%PN%)
+		HasItem("c4efSW4C",Player%PN%)
+		HasItem("c4efSW4D",Player%PN%)
+THEN
+	RESPONSE #100
+		SetGlobalTimer("c4EF_SabFix","Global",1)
+		ReallyForceSpellRES("c4efSabF",Player%PN%)
+		Continue()
+END
+
+//转职/升级把 c4EF_NeedSync 置 1 却没等到同步时，自己驱动一次（正常情况下 Lua 的 402 已经清掉它）
+IF
+	!GlobalTimerNotExpired("c4EF_SabFix","Global")
+	TriggerOverride(Player%PN%,Global("c4EF_NeedSync","Locals",1))
+THEN
+	RESPONSE #100
+		SetGlobalTimer("c4EF_SabFix","Global",1)
+		ReallyForceSpellRES("c4efSabF",Player%PN%)
+		Continue()
+END

@@ -1,5 +1,15 @@
 DEFINE_ACTION_FUNCTION script BEGIN
 
+	//光剑给/收：EEex 模式下装 Lua、脚本块留空占位；否则沿用 sabre_check.baf
+	ACTION_IF (c4ef_lua_sabre = 1) AND FILE_EXISTS_IN_GAME ~M___EEex.lua~ BEGIN
+		COPY ~%mod_root%/lua/M_C4EF.lua~ ~override/M_C4EF.lua~
+		OUTER_SPRINT sabre_baf ~%LIBS%/empty.baf~
+		OUTER_SPRINT sabre_once_baf ~%SCRIPTS%/sabre_fixup.baf~
+	END ELSE BEGIN
+		OUTER_SPRINT sabre_baf ~%SCRIPTS%/sabre_check.baf~
+		OUTER_SPRINT sabre_once_baf ~%LIBS%/empty.baf~
+	END
+
 	LAF create_observer STR_VAR name=c4efOBV END
 
 	COPY ~%SCRIPTS%/erosion_icon_1.baf~ ~%workspace%/erosion_icon.baf~
@@ -46,8 +56,10 @@ DEFINE_ACTION_FUNCTION script BEGIN
 			LPF GET_UNIQUE_FILE_NAME STR_VAR extension=spl base=~c4EF_TAKE_%weapon%_WRONG_PROF~ RET spell3=filename END
 			LPF GET_UNIQUE_FILE_NAME STR_VAR extension=spl base=~c4EF_TAKE_%weapon%_WRONG_KIT~ RET spell4=filename END
 			
-			APPEND_FILE_EVALUATE ~%SCRIPTS%/sabre_check.baf~
+			APPEND_FILE_EVALUATE ~%sabre_baf%~
 		END
+
+	APPEND_FILE_EVALUATE ~%sabre_once_baf%~
 
 	COPY ~%SCRIPTS%/see_enemy.baf~ ~%workspace%/observer.baf~
 		APPEND_FILE ~%SCRIPTS%/choose_prof.baf~
