@@ -51,7 +51,7 @@ IF
 THEN
 	RESPONSE #100
 		Wait(1)
-		ActionOverride(Player%PN%, AddKit(c4SithA))
+		ActionOverride(Player%PN%, AddKit(c4SithB))
 		SetGlobalTimer("c4EF_KitChanged_Delay","Locals",3)
 		// Continue()
 END
