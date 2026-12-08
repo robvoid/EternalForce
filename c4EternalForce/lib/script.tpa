@@ -40,6 +40,8 @@ DEFINE_ACTION_FUNCTION script BEGIN
 		FOR (form=1;form<7;++form) BEGIN
 			APPEND_FILE_EVALUATE ~%SCRIPTS%/styles_form7_end.baf~
 		END
+		//兜底：上一个剑式变量不在 1..6（老档残留）时六条还原块都不匹配，退回一型
+		APPEND_FILE_EVALUATE ~%SCRIPTS%/styles_form7_fallback.baf~ EVAL
 
 	//技能（HLA）对账已搬到 M_C4EF.lua 的 C4EF_SyncHLA（读档时对一次），不再追加脚本
 
