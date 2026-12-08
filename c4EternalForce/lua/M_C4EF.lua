@@ -5,7 +5,11 @@
 -- 没有用 InfinityLoader.exe 启动时 EEex 不活动，直接退出
 if EEex_Active == false then return end
 
--- 调试开关（发布默认关）：消息栏 + 控制台打 [C4EF] 面包屑
+-- 提示文本的 strref 表（安装期由 lib/script.tpa 生成）；找不到文件就静默不提提示
+if Infinity_DoFile then pcall(Infinity_DoFile, "C4EFStr") end
+
+-- 调试开关：消息栏 + 控制台打 [C4EF] 面包屑
+-- TODO(发布前)：改成 false —— 现在留着 true 方便进游戏核对同步日志
 C4EF_DEBUG = true
 
 function C4EF_Dbg(msg)
@@ -99,10 +103,27 @@ function C4EF_Targets(kitName, prof)
 	return out
 end
 
--- 读当前宗派：c4EF_CurrentKit 由宗派标识法术/转职动作写入，0 表示不是光剑宗派
+-- 读当前宗派：直接问引擎「Myself 是不是某个 kit」。
+--
+-- 不要信 c4EF_CurrentKit 变量：它只有 c4efId1..6 会写，而 c4efId1..6 挂在 CLAB 第 1 级，
+-- 已经升过级的老档永远拿不到（CLAB 只读升级到的那一列）。那种档 KitOf 会返回 nil，
+-- 可 c4efSabF 已经把剑剥掉了 —— 表现就是「升级到这一版后光剑没了，而且再也发不出来」。
+local C4EF_HAS_TRIGGER_EVAL = (EEex_Trigger_EvalConditionalStringAsAIBase ~= nil)
+
 local function KitOf(sp)
 	local kits = C4EF_KITS
 	if not kits or #kits == 0 then return nil end
+
+	if C4EF_HAS_TRIGGER_EVAL then
+		for i = 1, #kits do
+			local ok, res = pcall(EEex_Trigger_EvalConditionalStringAsAIBase,
+				"Kit(Myself," .. kits[i] .. ")", sp)
+			if ok and res then return i, kits[i] end
+		end
+		return nil   -- 探到「不是这 6 个宗派」就是真的不是，不要退回变量
+	end
+
+	-- 兜底：EEex 太老、没有触发器求值时，退回变量
 	local idx = EEex_Sprite_GetLocalInt(sp, "c4EF_CurrentKit")
 	if not idx or idx < 1 or idx > #kits then return nil end
 	return idx, kits[idx]
@@ -115,46 +136,264 @@ local function Uid(sp)
 	return "?"
 end
 
--- 整套重来：剥光剑 → 按当前宗派/专攻发 → 记录状态 → 清掉 NeedSync
+-- 身上有没有这把光剑（HasItem 覆盖背包+装备，与原脚本块 3/4/5 的判定一致）
+local function HasSabre(sp, res)
+	local ok, found = pcall(EEex_Trigger_EvalConditionalStringAsAIBase,
+		'HasItem("' .. res .. '",Myself)', sp)
+	return ok and found
+end
+
+-- 已知法术（含先天能力）
+local function HasKnownSpell(sp, res)
+	local ok, found = pcall(EEex_Trigger_EvalConditionalStringAsAIBase,
+		'HaveKnownSpellRES("' .. res .. '")', sp)
+	return ok and found
+end
+
+-- 求值一条任意触发器（等级、CheckStat 之类）
+local function HasTrigger(sp, cond)
+	local ok, res = pcall(EEex_Trigger_EvalConditionalStringAsAIBase, cond, sp)
+	return ok and res
+end
+
+-- 即时施放一个 RES 法术（181 ReallyForceSpellRES 在 INSTANT.IDS 里）
+local function Cast(sp, res)
+	local ok = pcall(EEex_Action_ExecuteResponseStringOnAIBaseInstantly,
+		'ReallyForceSpellRES("' .. res .. '",Myself)', sp)
+	if not ok then C4EF_Dbg("cast " .. res .. " failed") end
+	return ok
+end
+
+-- 是不是队伍成员（load 回调对场上每个生物都会触发）
+local function IsParty(sp)
+	if not sp then return false end
+	if not EEex_Sprite_GetCharacterIndex then return false end
+	local slot = EEex_Sprite_GetCharacterIndex(sp)
+	return slot ~= nil and slot >= 0
+end
+
+-- 剑式切换菜单：菜单 n 包含一~n 型；等级只决定发到哪一型
+local C4EF_STYLE_BANDS = { 3, 6, 9, 12, 15 }
+
+local function StyleMenuFor(sp, kitName)
+	if kitName == "JediC" or kitName == "JediD" then return 7 end
+	if kitName == "SithA" or kitName == "SithB" then return 0 end
+	for i = 1, #C4EF_STYLE_BANDS do
+		if HasTrigger(sp, "LevelLT(Myself," .. C4EF_STYLE_BANDS[i] .. ")") then
+			return i
+		end
+	end
+	return 6
+end
+
+local function AnyStyleMenu(sp)
+	for i = 1, 7 do
+		if HasKnownSpell(sp, "c4efJj" .. i .. "0") then return true end
+	end
+	return false
+end
+
+-- 剑式菜单对账：换宗派（c4efId* 上的 402）与读档都走这里。
+-- 每支 c4efJj<n>R = 清空全部 7 个菜单 + 只发第 n 型；已经是对的那一型就不重复施放。
+function C4EF_SyncStyleMenu(sp)
+	if not IsParty(sp) then return false end
+	local _, kitName = KitOf(sp)
+	if not kitName then return false end
+
+	local n = StyleMenuFor(sp, kitName)
+	if n == 0 then
+		if AnyStyleMenu(sp) then Cast(sp, "c4efJj0R") end
+		return true
+	end
+	if not HasKnownSpell(sp, "c4efJj" .. n .. "0") then
+		Cast(sp, "c4efJj" .. n .. "R")
+	end
+	return true
+end
+
+-- HLA 对账：6xx 只对绝地大师（C/D），7xx 只对西斯大君（B）
+local C4EF_HLA = { 602, 604, 605, 606, 702, 703, 704, 705, 707 }
+local C4EF_HLA_REAL = { [606] = "606A", [707] = "707A" }
+
+function C4EF_SyncHLA(sp)
+	if not IsParty(sp) then return false end
+	local _, kitName = KitOf(sp)
+	if not kitName then return false end
+	local isJediMaster = (kitName == "JediC" or kitName == "JediD")
+	local isSithLord = (kitName == "SithB")
+
+	for i = 1, #C4EF_HLA do
+		local n = C4EF_HLA[i]
+		local rightKit = (n < 700 and isJediMaster) or (n >= 700 and isSithLord)
+		if rightKit then
+			local real = C4EF_HLA_REAL[n] or tostring(n)
+			local learned = EEex_Sprite_GetLocalInt(sp, "c4EF_Learned_" .. n) == 1
+			local known = HasKnownSpell(sp, "c4ef" .. real)
+			if learned and not known then
+				Cast(sp, "c4ef" .. n .. "Z")     -- 登记过但法术没了 → 补发
+			elseif known and not learned then
+				Cast(sp, "c4ef" .. n .. "Y")     -- 学会但没登记 → 登记
+			end
+		end
+	end
+
+	-- 706 自带登记；这里只处理「登记过但光环效果没了」
+	if isSithLord and EEex_Sprite_GetLocalInt(sp, "c4EF_Learned_706") == 1
+		and not HasTrigger(sp, "CheckStat(Myself,1,AURACLEANSING)") then
+		Cast(sp, "c4ef706Z")
+	end
+	return true
+end
+
+-- 提示文本按宗派取表；缺表就静默
+local function MsgSet(kitName)
+	if not C4EF_MSG then return nil end
+	if kitName == "SithA" or kitName == "SithB" then return C4EF_MSG.sith end
+	return C4EF_MSG.jedi
+end
+
+local function Say(sp, strref)
+	if not strref or strref <= 0 then return end
+	pcall(EEex_Sprite_DisplayTextRef, sp, strref)
+end
+
+-- 整套重来：剥光剑 → 按当前宗派/专攻发 → 记录状态 → 清掉 NeedSync → 补提示
 local function ForceSync(sp, kitIdx, kitName, prof)
 	local weapons = C4EF_Targets(kitName, prof)
+
+	local want = {}
+	for i = 1, #weapons do want[weapons[i]] = true end
+
+	-- 动手前记下身上本来有哪些光剑（只有走这条路径才会扫背包）
+	local had = {}
+	for i = 1, #C4EF_SABRES do
+		local w = C4EF_SABRES[i][1]
+		had[w] = HasSabre(sp, w)
+	end
+
+	local wasKit = EEex_Sprite_GetLocalInt(sp, "c4EF_SaberKit")
+	-- 第一次同步 / 刚换过宗派 → 「获得」；同宗派再补 → 「不可丢弃」（对应原脚本的 1 → 2 状态）
+	local firstTime = (wasKit ~= kitIdx)
+
 	C4EF_Strip(sp)
 	for i = 1, #weapons do Apply(sp, 122, weapons[i]) end
+
+	EEex_Sprite_SetLocalInt(sp, "c4EF_CurrentKit", kitIdx)  -- 顺手把老档里缺的变量补上
 	EEex_Sprite_SetLocalInt(sp, "c4EF_SaberKit", kitIdx)
 	EEex_Sprite_SetLocalInt(sp, "c4EF_SaberProf", prof)
 	EEex_Sprite_SetLocalInt(sp, "c4EF_NeedSync", 0)
+
+	local gotNew, gotBack, badProf, badKit = false, false, false, false
+	for i = 1, #weapons do
+		if not had[weapons[i]] then
+			if firstTime then gotNew = true else gotBack = true end
+		end
+	end
+	-- 换宗派是预期内的换装，不报「错误宗派/专攻」（原脚本靠 c4efId* 先剥光，也不会报）
+	if wasKit == kitIdx then
+		for i = 1, #C4EF_SABRES do
+			local r = C4EF_SABRES[i]
+			if had[r[1]] and not want[r[1]] then
+				if r[2] == kitName or r[3] == kitName then badProf = true else badKit = true end
+			end
+		end
+	end
+
+	local msg = MsgSet(kitName)
+	if msg then
+		if badProf then Say(sp, msg[3]) end
+		if badKit  then Say(sp, msg[4]) end
+		if gotNew  then Say(sp, msg[1]) end
+		if gotBack then Say(sp, msg[2]) end
+	end
+
 	C4EF_Dbg("sync: " .. kitName .. " prof=" .. tostring(prof) .. " -> " .. table.concat(weapons, ",") ..
 		" [uuid=" .. Uid(sp) .. "]")
 end
 
--- 换图/读档：只在「宗派或专攻与上次记录不同」或 NeedSync=1 时动手，避免每次换图都卸武器
-function C4EF_SyncSprite(sp)
-	if not sp then return false end
-	local kitIdx, kitName = KitOf(sp)
-	if not kitIdx then return false end
+-- 不是光剑宗派却还带着光剑：按原脚本块 4/5 收走并提示（只在这条路径扫背包）
+local function StripStray(sp)
+	local any = false
+	for i = 1, #C4EF_SABRES do
+		if HasSabre(sp, C4EF_SABRES[i][1]) then any = true end
+	end
+	if not any then return false end
 
-	local prof = EEex_Sprite_GetLocalInt(sp, "c4EF_Weapon_Proficiency")
+	C4EF_Strip(sp)
+	local prev = EEex_Sprite_GetLocalInt(sp, "c4EF_SaberKit")
+	EEex_Sprite_SetLocalInt(sp, "c4EF_SaberKit", 0)
+	EEex_Sprite_SetLocalInt(sp, "c4EF_SaberProf", 0)
+	if C4EF_MSG then
+		if prev == 5 or prev == 6 then Say(sp, C4EF_MSG.sith[4]) else Say(sp, C4EF_MSG.jedi[4]) end
+	end
+	C4EF_Dbg("stray stripped [uuid=" .. Uid(sp) .. "]")
+	return true
+end
+
+-- 该不该动手：状态不一致、该有的剑不见了、或者还带着不该有的剑
+local function NeedRepair(sp, kitIdx, kitName, prof)
 	if kitIdx ~= EEex_Sprite_GetLocalInt(sp, "c4EF_SaberKit")
 		or prof ~= EEex_Sprite_GetLocalInt(sp, "c4EF_SaberProf")
 		or EEex_Sprite_GetLocalInt(sp, "c4EF_NeedSync") == 1 then
+		return true
+	end
+
+	local weapons = C4EF_Targets(kitName, prof)
+	local want = {}
+	for i = 1, #weapons do want[weapons[i]] = true end
+
+	-- 该有的剑不在了（玩家丢掉 / 被别的脚本收走）→ 补回并提示「不可丢弃」
+	for i = 1, #weapons do
+		if not HasSabre(sp, weapons[i]) then return true end
+	end
+
+	-- 还带着不该有的剑（敌对宗派、或专攻改过之后剩下的）→ 收走并提示
+	for i = 1, #C4EF_SABRES do
+		local w = C4EF_SABRES[i][1]
+		if not want[w] and HasSabre(sp, w) then return true end
+	end
+
+	return false
+end
+
+-- 换图/读档、402 巡检都走这里
+function C4EF_SyncSprite(sp)
+	if not IsParty(sp) then return false end
+
+	local kitIdx, kitName = KitOf(sp)
+	if not kitIdx then
+		return StripStray(sp)
+	end
+
+	local prof = EEex_Sprite_GetLocalInt(sp, "c4EF_Weapon_Proficiency")
+	if NeedRepair(sp, kitIdx, kitName, prof) then
 		ForceSync(sp, kitIdx, kitName, prof)
 	end
 	return true
 end
 
 -- opcode 402 回调（函数名必须 ≤8 字符且全大写）
--- 挂在：宗派标识法术、专攻/精通法术、修复法术 c4efSabF —— 每次都是「有变化」的信号
+-- C4EFSYNC：宗派标识法术、专攻/精通法术、巡检法术 c4efSabF → 光剑同步
+-- C4EFJJ  ：宗派标识法术 c4efId1..6 → 剑式切换菜单对账
 function C4EFSYNC(op402, sprite)
 	if not sprite then return end
-	local kitIdx, kitName = KitOf(sprite)
-	if not kitIdx then return end
-	local prof = EEex_Sprite_GetLocalInt(sprite, "c4EF_Weapon_Proficiency")
-	ForceSync(sprite, kitIdx, kitName, prof)
+	C4EF_SyncSprite(sprite)
 end
 
--- 换图/读档后校正一次
+function C4EFJJ(op402, sprite)
+	if not sprite then return end
+	C4EF_SyncStyleMenu(sprite)
+	-- AddKit 会把「上一个宗派」的技能一起抹掉，而 HLA 表是全宗派共用的 →
+	-- 换宗派后立刻补一次，别等到下次读档/换图。
+	C4EF_SyncHLA(sprite)
+end
+
+-- 换图/读档后校正一次（光剑 → 剑式菜单 → HLA 对账）
 if EEex_Sprite_AddLoadedListener then
 	pcall(EEex_Sprite_AddLoadedListener, function(sprite)
-		if sprite then C4EF_SyncSprite(sprite) end
+		if not sprite then return end
+		C4EF_SyncSprite(sprite)
+		C4EF_SyncStyleMenu(sprite)
+		C4EF_SyncHLA(sprite)
 	end)
 end

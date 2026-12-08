@@ -23,7 +23,13 @@ DEFINE_ACTION_FUNCTION armor_and_sabre BEGIN
 	//标注高阶表
 	COPY_EXISTING_REGEXP GLOB ~c4efPF[1-3]0.spl~ override
 		LPF ADD_SPELL_EFFECT INT_VAR opcode=313 target=2 timing=9 STR_VAR resource=~%SOURCE_RES%~ END
-		LPF ADD_SPELL_EFFECT INT_VAR opcode=402 target=2 timing=0 duration=0 STR_VAR resource=~C4EFSYNC~ END
+
+	//非 EEex 安装不写 402（引擎不认识这个 opcode，C4EFSYNC 也不存在）
+	//必须用 ACTION_IF：PATCH_IF 在 patch 作用域里读不到 c4ef_eeex（会被当成 0）
+	ACTION_IF c4ef_eeex = 1 BEGIN
+		COPY_EXISTING_REGEXP GLOB ~c4efPF[1-3]0.spl~ override
+			LPF ADD_SPELL_EFFECT INT_VAR opcode=402 target=2 timing=0 duration=0 STR_VAR resource=~C4EFSYNC~ END
+	END
 
 	/* 双手 */
 	LAF CREATE_EMPTY_SPELL STR_VAR name=c4efPF11 END

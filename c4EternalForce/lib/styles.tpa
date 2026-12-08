@@ -241,6 +241,9 @@ DEFINE_ACTION_FUNCTION styles BEGIN
 	//侵蚀
 	COPY_EXISTING c4efJj7-.spl override
 		LPF CLONE_EFFECT INT_VAR match_opcode=143 opcode=177 parameter1=0 parameter2=2 STR_VAR resource=~c4efES5~ END
+		//进入七型时把「进行中」标记清零：持续块靠 Form7==0 这条边沿来武装计时器，
+		//顺带让老存档里卡在 1 的标记自愈（否则切进七型仍会被还原块立刻命中）
+		LPF CLONE_EFFECT INT_VAR match_opcode=143 opcode=177 parameter1=0 parameter2=2 STR_VAR resource=~c4efJj7Z~ END
 
 	//击晕
 	LAF CREATE_EFFECT INT_VAR opcode=39 duration=3 probability1=33 savingthrow=BIT24 STR_VAR name=c4efJj7A END
