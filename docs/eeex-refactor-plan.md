@@ -33,14 +33,14 @@
 
 ## 4 进度台帐（按机制）
 
-块数按源文件顶格 `IF` 计数 + `script.tpa` 里的循环次数得出，与 `c4efOBV1.bcs` 反编译段数一致（2026-12-09 为 **57 段/只**，6 只合计 342）。
+块数按源文件顶格 `IF` 计数 + `script.tpa` 里的循环次数得出，与 `c4efOBV1.bcs` 反编译段数一致（2026-12-09 为 **41 段/只**，6 只合计 246）。
 
 | 机制 | 源文件 | 每份块数 | 状态 | 迁移方式 |
 |---|---|---|---|---|
 | 光剑给/收 | `sabre_check.baf`（160）→ `sabre_fixup.baf`（3） | **3**（原 160） | ✅ 已完成 | 402 + `AddLoadedListener` + 1 秒巡检入口 |
 | 剑式菜单发放 | `styles_switch_skill.baf` 前 8 块 | **0**（原 8） | ✅ 已完成 | CLAB `ABILITY7`（3/6/9/12/15 级列）+ `c4efId*` 的 402 `C4EFJJ` |
 | HLA 学习补发 | `skills_HLA_1/2.baf` | **0**（原 19） | ✅ 已完成 | `AP_C4EF*W` 拾取包装 + `C4EF_SyncHLA`（读档/换宗派） |
-| 七型持续与还原 | `styles_form7_last/end/fallback.baf` | **16**（原 60） | 部分完成 | 入场去重 60→9；其余仍需 tick |
+| 七型持续与还原 | `styles_form7_last/end/fallback.baf`（已删） | **0**（原 60） | ✅ 已完成 | Lua 单写者：入口 `402 → C4EFJS0`、堕落 `402 → C4EFJS1`、读档 + 每秒 `c4efSabF` 巡检 `C4EF_SyncForm7`；`Form7Start` 用 `Infinity_GetGameTicks`（30/s），时长 12–60 s + 120 s 硬上限 |
 | 侵蚀状态↔图标 | `erosion_icon_1/2.baf` | **0**（原 31） | ✅ 已完成 | 技能挂 `402 → C4EFER*`（每次施法 ±n 一次），Lua 写 local + 施放 `c4efEI%d`；读档清旧递增泵并 clamp |
 | 转职推进 + 堕落/救赎 | `kit_upgrade.baf` + `alignment_change.baf` | 14 | 未搬 | 状态机（无升级/声望事件 → 需调度器） |
 | 双剑 C/D 冲突提示 | `sabre_check_both.baf` | 8 | 未搬 | 并进 `C4EF_SABRES` 同源校正 |
@@ -50,7 +50,7 @@
 | 观察者自身维护 | `_Exists_Timer` | 2 | 随鸟一起删 | — |
 | 专攻选择弹窗 | `choose_prof.baf` | 1 | 未搬（有意保留） | 弹窗失败后每 6 秒重试，是自愈兜底 |
 | 遇敌计时 | `see_enemy.baf` | 1 | 保留 | 单块廉价 |
-| **合计** | | **57 / 份 × 6 份 = 342 块实例** | 已搬 259（原 316 的 82%） | |
+| **合计** | | **41 / 份 × 6 份 = 246 块实例** | 已搬 275（原 316 的 87%） | |
 
 ## 5 三种迁移模式
 
@@ -71,6 +71,7 @@
 | 5 | 七型：入场去重 60→9 | −45 | ✅ |
 | 6a | 侵蚀图标 → 402 记账（Lua 单写者）+ 删 31 块轮询 | −31（31→0） | ✅ |
 | 6b | `styles_abilities` + `kit_upgrade` + `alignment_change` | −19 | 待做（前提：先选定调度器） |
+| 6c | 七型状态机整体搬 Lua（9 启动 + 6 还原 + 1 兜底） | −16（57→41） | ✅ |
 | 7 | 收尾：删 `create_observer`、`baldur.*.bcs` 生成块、`c4efOBV*`、`C4EF_DEBUG=false` | −剩余 | 待做 |
 
 ## 7 每阶段的完成判据
@@ -82,7 +83,7 @@
 
 ## 8 待确认 / 未决
 
-- **调度器选型**：`EEex_Opcode_AddListsResolvedListener` 的触发频率（含暂停时是否停）未实测；不实测就没法动剩余 25 段（侵蚀已搬走）。
+- **调度器选型**：`EEex_Opcode_AddListsResolvedListener` 的触发频率（含暂停时是否停）未实测；不实测就没法动剩余 41 段（侵蚀与七型已搬走）。
 - **侵蚀度已改成 Lua 单写者**：技能只挂一条 `402`（`timing=0`），值每次施法只变一次；老档里的永久 `177 → 309` 递增泵在读档时用 `321` 按 res 清掉，>29 的值 clamp 到 29。剩余风险只有「新技能忘了登记进 `erosion_value`」和「402 回调本身不可用」，两者都能在安装产物里查（`ni info` 看 402 的 resource）。
 - **内容侧残留（用户暂缓）**：`58→112` 带物品移除的解除、`319` 宗派物品可用性限制、七型禁切换。
 - **存档兼容**：换机制时顺手改变量名（`c4EF_CurKit`→`c4EF_CurrentKit` 就是这么做的），让旧存档里的持久效果失效。
@@ -116,3 +117,17 @@
   - 七型剑式是头盔槽的 `c4efJj1..7.itm`，与武器无关；光剑专属只有持剑专攻（prof 1/2/3）与 HLA 精通（11/12/13）。
   - 「普通剑视为光剑」的推荐路径已写出（`c4efFW*` + 402），唯一硬前提是 `248/272` 在 creature 上可用，**尚未实测**。
   - 顺带记录：`c4efJW/SW4*`（JediB/SithA 精通系列）仍挂基础 PF，真正精通 PF 在 `W3*`。
+- 2026-12-09 七型状态机 → Lua（块数 57 → 41）：
+  - 根因（秒没）：`c4EF_Jedi_Style_Form7` 的「复位成 0」是永久 `177→187`，要等 effect tick 才写；
+    而帽子（`143`）与 `Jedi_Style` 是立刻生效的。旧档留下的 `Form7=1` 或脏标记在点七型的那一瞬还没归零，
+    还原块就先命中 → 看起来「点完立刻退回原剑式」。手动切走也被七型帽的 `206` 挡住，所以触发源基本是旧档/跨版本。
+  - 改法：删 9 个启动块 + 6 个还原块 + 1 个兜底，状态改由 Lua 单写者维护：
+    入口 `c4efJj7-` 挂 `402 → C4EFJS0`（清旧 `177` 写入者、`Form7=1`、`Form7Start=Infinity_GetGameTicks()`），
+    读档 `C4EF_SyncForm7(sp, true)`（清旧写入者 + 对账），运行中借 `c4efSabF` 的每秒 402 走 `C4EF_SyncForm7(sp)`；
+    堕落 `c4efSj[12]-` 的 `177` 改 `402 → C4EFJS1`（归零）。
+  - 时长 = `6 + 6*档位`（18–19 级 12 秒 … 34 级以上 60 秒）+ 120 秒硬上限；`Infinity_GetGameTicks` 30 tick/秒、暂停冻结。
+    没有起始时刻（老档/异常）一律按到期还原；上一型 `Jedi_Style ∉ 1..6` 时退回一型（沿用原 fallback 语义）。
+  - 删除 `baf/styles_form7_last/end/fallback.baf`、`c4efJj7Y.spl` 与两个标记 EFF；`script.tpa` 的 16 次追加去掉。
+  - 已装产物核对：`c4efOBV1.bcs` **41 段**、无任何 `c4efJj7`/`Form7` 引用；`c4efJj7-` = 321(Y)+321(Z)+402 JS0+402 ER5+143；
+    `c4efJj71..76` 不再含 321(Y/Z) 与 177(Z)；`ni validate --strict` 9 支全 ok。
+  - `tools/test_c4ef.lua` 新增七型一节（武装/12 秒与 60 秒到期/切走只清标记/入口与堕落 402/读档清写入者），两运行时 0 failure。**尚未进游戏实测。**

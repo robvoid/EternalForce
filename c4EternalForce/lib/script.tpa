@@ -25,19 +25,8 @@ DEFINE_ACTION_FUNCTION script BEGIN
 	//侵蚀图标已搬到 M_C4EF.lua（402 记账 + 读档重建），不再拼 31 段轮询块
 	COPY ~%SCRIPTS%/styles_switch_skill.baf~ ~%workspace%/styles.baf~
 		APPEND_FILE_EVALUATE ~%SCRIPTS%/styles_abilities.baf~ EVAL
-		//七型持续块只按等级分档，与"第几型"无关（模板里没有 %form%），所以只追加 9 次
-		FOR (form7_level=1;form7_level<10;++form7_level) BEGIN
-			SET level1=16+form7_level*2
-			SET level2=(level1<34) ? (level1+2) : 51
-			SET delay=6+form7_level*6
-			APPEND_FILE_EVALUATE ~%SCRIPTS%/styles_form7_last.baf~
-		END
-		//结束后还原才需要按「上一个剑式」分 6 份
-		FOR (form=1;form<7;++form) BEGIN
-			APPEND_FILE_EVALUATE ~%SCRIPTS%/styles_form7_end.baf~
-		END
-		//兜底：上一个剑式变量不在 1..6（老档残留）时六条还原块都不匹配，退回一型
-		APPEND_FILE_EVALUATE ~%SCRIPTS%/styles_form7_fallback.baf~ EVAL
+		//七型（16 段：9 启动 + 6 还原 + 1 兜底）已整体搬进 M_C4EF.lua 的
+		//C4EFJS0 / C4EFJS1 / C4EF_SyncForm7（借 c4efSabF 的每秒 402 做巡检），这里不再追加
 
 	//技能（HLA）对账已搬到 M_C4EF.lua 的 C4EF_SyncHLA（读档时对一次），不再追加脚本
 

@@ -12,6 +12,7 @@
 --   9. 剑式切换菜单：等级 → 菜单型，已对就不再发；西斯清空
 --  10. HLA 对账：登记/补发/错宗派不处理/706 光环
 --  11. 侵蚀度：读档清旧递增泵、clamp 29、增量/归零、西斯不记、非队友不动
+--  12. 七型：Lua 状态机（武装/按等级到期/中途切走只清标记/入口与堕落 402）
 --
 -- 两个运行时都要 0 failure：
 --   C:\tools\lua-5.2.4_Win64_bin\lua52.exe  <本文件>
@@ -51,6 +52,7 @@ local function NewSprite(opts)
 		aura = opts.aura,
 		vars = opts.vars or {},
 		items = opts.items or {},
+		equipped = opts.equipped or {},
 		known = opts.known or {},
 	}
 end
@@ -101,6 +103,14 @@ EEex_Trigger_EvalConditionalStringAsAIBase = function(cond, sp)
 		return false
 	end
 
+	local equipped = cond:match('^HasItemEquiped%("([^"]+)",Myself%)$')
+	if equipped then
+		for i = 1, #(sp.equipped or {}) do
+			if sp.equipped[i] == equipped then return true end
+		end
+		return false
+	end
+
 	local known = cond:match('^HaveKnownSpellRES%("([^"]+)"%)$')
 	if known then
 		for i = 1, #sp.known do
@@ -120,6 +130,11 @@ EEex_GameObject_ApplyEffect = function(sp, args)
 end
 
 EEex_Sprite_AddLoadedListener = function(cb) loadedCb = cb end
+
+-- 游戏时钟（30 ticks/秒，暂停冻结）：七型的 Form7Start 用它算时长
+local gameTicks = 100000
+Infinity_GetGameTicks = function() return gameTicks end
+local function Advance(sec) gameTicks = gameTicks + sec * 30 end
 
 Infinity_DisplayString = function() end
 
@@ -354,7 +369,7 @@ Reset()
 if loadedCb then loadedCb(sp3) end
 ok(CountOp(112) == 0 and CountOp(122) == 0 and #casts == 0,
 	"回调里已同步的队友不动光剑/不发提示")
-ok(CountOp(321) == 7, "但会清一次老档的侵蚀递增泵（" .. CountOp(321) .. " 条）")
+ok(CountOp(321) == 9, "清 7 条侵蚀递增泵 + 2 条七型旧写入者（" .. CountOp(321) .. " 条）")
 
 --------------------------------------------------
 -- 9. 剑式切换菜单
@@ -519,6 +534,108 @@ ok(enemy.vars["c4EF_Erosion_Stat"] == 5, "非队友不改侵蚀度")
 ok(#calls == 0 and #casts == 0, "非队友不施放/不改效果")
 ok(C4EF_SyncErosion(enemy) == false, "C4EF_SyncErosion 非队友返回 false")
 ok(C4EF_SyncErosion(nil) == false, "nil 不崩")
+
+--------------------------------------------------
+-- 12. 七型（Lua 状态机）
+--------------------------------------------------
+
+print("[12] 七型")
+
+-- 18 级：时长 12 秒。戴帽 + Form7=0 -> 武装
+Reset()
+local f7 = NewSprite({
+	kit = "JediC", slot = 1, level = 18,
+	equipped = { "c4efJj7" },
+	vars = { ["c4EF_Jedi_Style"] = 3 },
+})
+ok(C4EF_SyncForm7(f7) == true, "戴 Jj7 + Form7=0 -> 武装")
+ok(f7.vars["c4EF_Jedi_Style_Form7"] == 1, "Form7 置 1")
+ok(f7.vars["c4EF_Form7Start"] == gameTicks, "起始时刻 = 当前 tick")
+ok(#casts == 0, "武装时不还原")
+
+Advance(11)
+Reset()
+C4EF_SyncForm7(f7)
+ok(#casts == 0, "18 级 11 秒时还不到期")
+
+Advance(1)
+Reset()
+C4EF_SyncForm7(f7)
+ok(Casts() == "c4efJj73", "12 秒到期还原到三型（" .. Casts() .. "）")
+ok(f7.vars["c4EF_Jedi_Style_Form7"] == 0, "还原后 Form7=0")
+ok(f7.vars["c4EF_Form7Start"] == 0, "还原后清空起始时刻")
+
+-- 34 级：时长 60 秒
+Reset()
+local f7b = NewSprite({
+	kit = "JediD", slot = 2, level = 34,
+	equipped = { "c4efJj7" },
+	vars = { ["c4EF_Jedi_Style"] = 6 },
+})
+C4EF_SyncForm7(f7b)
+Advance(59)
+Reset()
+C4EF_SyncForm7(f7b)
+ok(#casts == 0, "34 级 59 秒时还不到期")
+Advance(1)
+Reset()
+C4EF_SyncForm7(f7b)
+ok(Casts() == "c4efJj76", "60 秒到期还原到六型（" .. Casts() .. "）")
+
+-- 中途切走（帽子换成别的型）：只清标记，不还原
+Reset()
+local f7c = NewSprite({
+	kit = "JediC", slot = 3, level = 20,
+	equipped = { "c4efJj3" },
+	vars = { ["c4EF_Jedi_Style_Form7"] = 1, ["c4EF_Form7Start"] = gameTicks,
+		["c4EF_Jedi_Style"] = 3 },
+})
+C4EF_SyncForm7(f7c)
+ok(f7c.vars["c4EF_Jedi_Style_Form7"] == 0, "帽子不是 Jj7 -> 清标记")
+ok(#casts == 0, "切走时不施放还原（不抢帽子）")
+
+-- 没有起始时刻（老档/异常）按到期处理；上一型未知 -> 一型
+Reset()
+local f7d = NewSprite({
+	kit = "JediC", slot = 4, level = 22,
+	equipped = { "c4efJj7" },
+	vars = { ["c4EF_Jedi_Style_Form7"] = 1, ["c4EF_Jedi_Style"] = 0 },
+})
+C4EF_SyncForm7(f7d)
+ok(Casts() == "c4efJj71", "没有起始时刻 -> 立刻还原；上一型未知退回一型（" .. Casts() .. "）")
+
+-- 入口 402：开一场 / 重复点=重新计时
+Reset()
+local f7e = NewSprite({
+	kit = "JediB", slot = 5, level = 20,
+	equipped = { "c4efJj7" },
+	vars = { ["c4EF_Jedi_Style_Form7"] = 1, ["c4EF_Form7Start"] = 1 },
+})
+C4EFJS0(nil, f7e)
+ok(f7e.vars["c4EF_Jedi_Style_Form7"] == 1, "C4EFJS0 置 1")
+ok(f7e.vars["c4EF_Form7Start"] == gameTicks, "C4EFJS0 刷新起始时刻")
+ok(CountOp(321) == 2, "C4EFJS0 清两条旧写入者（" .. CountOp(321) .. "）")
+
+-- 堕落重置
+Reset()
+C4EFJS1(nil, f7e)
+ok(f7e.vars["c4EF_Jedi_Style_Form7"] == 0 and f7e.vars["c4EF_Form7Start"] == 0,
+	"C4EFJS1 归零（堕落）")
+ok(CountOp(321) == 2, "C4EFJS1 也清旧写入者")
+
+-- 读档：清旧写入者
+Reset()
+local f7f = NewSprite({ kit = "JediC", slot = 6, level = 20 })
+ok(C4EF_SyncForm7(f7f, true) == true, "读档同步返回 true")
+ok(CountOp(321) == 2, "读档清 2 条七型旧写入者（" .. CountOp(321) .. "）")
+
+-- 非绝地 / 非队友
+Reset()
+local sith7 = NewSprite({ kit = "SithB", slot = 1, equipped = { "c4efJj7" },
+	vars = { ["c4EF_Jedi_Style_Form7"] = 1 } })
+ok(C4EF_SyncForm7(sith7) == false, "西斯不归七型管")
+ok(sith7.vars["c4EF_Jedi_Style_Form7"] == 1, "西斯的状态不动")
+ok(C4EF_SyncForm7(nil) == false, "nil 不崩")
 
 --------------------------------------------------
 -- 汇总

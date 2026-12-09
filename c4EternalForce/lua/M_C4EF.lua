@@ -448,6 +448,98 @@ function C4EF_SyncErosion(sp)
 	return true
 end
 
+--------------------------------------------------
+-- 七型剑式（状态机整体在 Lua；BCS 侧的 16 段已删）
+--------------------------------------------------
+-- 旧实现：9 个启动块（按等级分档武装计时器）+ 6 个还原块 + 1 个兜底，共 16 段观察者鸟脚本。
+-- 现在两个状态量都由 Lua 写：
+--   c4EF_Jedi_Style_Form7  0/1        「七型进行中」
+--   c4EF_Form7Start        game tick  本场开始时刻（30 ticks/秒，暂停冻结）
+-- 入口 c4efJj7- 挂 402 → C4EFJS0 开一场；读档与每秒 SabF 巡检都走 C4EF_SyncForm7。
+-- 时长 = 6 + 6*档位（18–19 级 12 秒 … 34 级以上 60 秒），另有 120 秒硬上限。
+local FORM7_VAR = "c4EF_Jedi_Style_Form7"
+local FORM7_START = "c4EF_Form7Start"
+local FORM7_CAP = 120
+local FORM7_BANDS = { 20, 22, 24, 26, 28, 30, 32, 34 }
+local FORM7_TPS = 30   -- TIMER_UPDATES_PER_SECOND
+
+local function IsJediKit(kitName)
+	return kitName == "JediA" or kitName == "JediB" or kitName == "JediC" or kitName == "JediD"
+end
+
+-- 当前等级对应的七型时长（秒）
+local function Form7Duration(sp)
+	for i = 1, #FORM7_BANDS do
+		if HasTrigger(sp, "LevelLT(Myself," .. FORM7_BANDS[i] .. ")") then
+			return 6 + i * 6
+		end
+	end
+	return 60
+end
+
+local function NowTicks()
+	if not Infinity_GetGameTicks then return nil end
+	local ok, t = pcall(Infinity_GetGameTicks)
+	if ok and t then return t end
+	return nil
+end
+
+local function ClearForm7(sp)
+	EEex_Sprite_SetLocalInt(sp, FORM7_VAR, 0)
+	EEex_Sprite_SetLocalInt(sp, FORM7_START, 0)
+end
+
+-- 收掉七型：先清状态再施放还原法术（法术只负责换帽子 / 写 Jedi_Style / 提示）
+local function RestoreForm7(sp)
+	local style = EEex_Sprite_GetLocalInt(sp, "c4EF_Jedi_Style")
+	if not style or style < 1 or style > 6 then style = 1 end
+	ClearForm7(sp)
+	Cast(sp, "c4efJj7" .. style)
+	C4EF_Dbg("form7 end -> style " .. tostring(style) .. " [uuid=" .. Uid(sp) .. "]")
+end
+
+-- 读档（fromLoad=true，顺带清老档的 177 写入者）与每秒巡检共用
+function C4EF_SyncForm7(sp, fromLoad)
+	if not IsParty(sp) then return false end
+	local _, kitName = KitOf(sp)
+	if not kitName or not IsJediKit(kitName) then return false end
+
+	if fromLoad then
+		-- 老档遗留的「每 tick 写 1/0」的 177 写入者，留着会盖掉 Lua 的判断
+		StripByRes(sp, "c4efJj7Y")
+		StripByRes(sp, "c4efJj7Z")
+	end
+
+	local f7 = EEex_Sprite_GetLocalInt(sp, FORM7_VAR)
+	local hat7 = HasTrigger(sp, 'HasItemEquiped("c4efJj7",Myself)')
+
+	if f7 == 1 then
+		if not hat7 then
+			-- 手动切到别的剑式 / 帽子被拿走：只清状态，不还原（否则会把帽子抢回来）
+			ClearForm7(sp)
+			return true
+		end
+		local now = NowTicks()
+		local start = EEex_Sprite_GetLocalInt(sp, FORM7_START)
+		local dur = Form7Duration(sp)
+		if dur > FORM7_CAP then dur = FORM7_CAP end
+		if not now or not start or start <= 0 or now < start then
+			RestoreForm7(sp)          -- 没有起点（老档 / 异常）按到期处理
+		elseif (now - start) >= dur * FORM7_TPS then
+			RestoreForm7(sp)
+		end
+	elseif hat7 then
+		-- 戴着七型帽但状态是 0：入口 402 还没跑到（或老档）——在这里武装
+		local now = NowTicks()
+		if now then
+			EEex_Sprite_SetLocalInt(sp, FORM7_VAR, 1)
+			EEex_Sprite_SetLocalInt(sp, FORM7_START, now)
+			C4EF_Dbg("form7 start [uuid=" .. Uid(sp) .. "]")
+		end
+	end
+	return true
+end
+
 -- 402 回调（函数名必须 ≤8 字符且全大写）
 -- C4EFSYNC：宗派标识法术、专攻/精通法术、巡检法术 c4efSabF → 光剑同步
 -- C4EFJJ  ：宗派标识法术 c4efId1..6 → 剑式切换菜单对账
@@ -455,6 +547,26 @@ end
 function C4EFSYNC(op402, sprite)
 	if not sprite then return end
 	C4EF_SyncSprite(sprite)
+	C4EF_SyncForm7(sprite)
+end
+
+-- 七型入口/堕落：402 把状态写进 Lua（不再用 177 包装 187）
+function C4EFJS0(op402, sprite)
+	if not sprite then return end
+	local _, kitName = KitOf(sprite)
+	if not kitName or not IsJediKit(kitName) then return end
+	StripByRes(sprite, "c4efJj7Y")
+	StripByRes(sprite, "c4efJj7Z")
+	EEex_Sprite_SetLocalInt(sprite, FORM7_VAR, 1)
+	EEex_Sprite_SetLocalInt(sprite, FORM7_START, NowTicks() or 0)
+	C4EF_Dbg("form7 enter [uuid=" .. Uid(sprite) .. "]")
+end
+
+function C4EFJS1(op402, sprite)
+	if not sprite then return end
+	StripByRes(sprite, "c4efJj7Y")
+	StripByRes(sprite, "c4efJj7Z")
+	ClearForm7(sprite)
 end
 
 function C4EFJJ(op402, sprite)
@@ -485,6 +597,7 @@ if EEex_Sprite_AddLoadedListener then
 	pcall(EEex_Sprite_AddLoadedListener, function(sprite)
 		if not sprite then return end
 		C4EF_SyncSprite(sprite)
+		C4EF_SyncForm7(sprite, true)
 		C4EF_SyncStyleMenu(sprite)
 		C4EF_SyncHLA(sprite)
 		C4EF_SyncErosion(sprite)
