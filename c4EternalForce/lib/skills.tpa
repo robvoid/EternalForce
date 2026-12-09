@@ -428,10 +428,16 @@ DEFINE_ACTION_FUNCTION skills BEGIN
 			LPF ADD_SPELL_EFFECT INT_VAR insert_point=0 opcode=321 target=1 STR_VAR resource=~%SOURCE_RES%~ END
 	END
 
-	//侵蚀度标记
+	//侵蚀度标记：改由 EEex 402 让 Lua 记账
+	//（旧写法是永久 177 → 309 Increment，引擎每 tick 重解码 EFF，值会一路冲过 29）
 	ACTION_PHP_EACH erosion_value AS file => value BEGIN
-		COPY_EXISTING ~c4ef%file%.spl~ override
-			LPF ADD_SPELL_EFFECT INT_VAR insert_point=0 opcode=177 target=1 timing=1 parameter2=2 STR_VAR resource=~c4efES%value%~ END
+		ACTION_IF (value < 0) BEGIN
+			COPY_EXISTING ~c4ef%file%.spl~ override
+				LPF ADD_SPELL_EFFECT INT_VAR insert_point=0 opcode=402 target=1 timing=0 parameter1=0 parameter2=0 duration=0 STR_VAR resource=~C4EFERM~ END
+		END ELSE BEGIN
+			COPY_EXISTING ~c4ef%file%.spl~ override
+				LPF ADD_SPELL_EFFECT INT_VAR insert_point=0 opcode=402 target=1 timing=0 parameter1=0 parameter2=0 duration=0 STR_VAR resource=~C4EFER%value%~ END
+		END
 	END
 
 	//原力迅捷

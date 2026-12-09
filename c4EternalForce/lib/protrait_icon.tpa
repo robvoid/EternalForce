@@ -25,25 +25,14 @@ DEFINE_ACTION_FUNCTION protrait_icon BEGIN
 			WRITE_LONG 0x1c ~%sd%~
 	END
 
-	//技能侵蚀度设置
+	//技能侵蚀度归零（c4efES0 → 402 → Lua）
 	LAF CREATE_EMPTY_SPELL STR_VAR name=c4efES0 END
 	COPY_EXISTING c4efES0.spl override
 		WRITE_LONG 0x18 (BIT14 + BIT15 + BIT24 +  BIT25)
-		LPF ADD_SPELL_EFFECT INT_VAR opcode=177 target=2 timing=9 parameter2=2 savingthrow=BIT24 STR_VAR resource=c4efES0 END
+		LPF ADD_SPELL_EFFECT INT_VAR opcode=402 target=2 timing=0 duration=0 parameter1=0 parameter2=0 STR_VAR resource=~C4EFER0~ END
 		
-	LAF CREATE_EFFECT INT_VAR opcode=309 parameter1=0 parameter2=0 STR_VAR
-		name=c4efES0
-		resource=c4EF_Ero
-		resource2=sion_Sta
-		resource3=t
-	END
-
-	OUTER_FOR (sd=1;sd<6;++sd) BEGIN
-		COPY_EXISTING c4efES0.eff ~override/c4efES%sd%.eff~
-			WRITE_LONG 0x1c sd
-			WRITE_LONG 0x20 1
-	END
-	COPY_EXISTING c4efes1.eff ~override/c4efES-1.eff~
-		WRITE_LONG 0x1c ~-1~
+	//旧的 309 Increment EFF（c4efES1..5 / ES-1）已删：它挂在永久 177 上，
+	//会被引擎每 tick 重放，侵蚀度不可能停在 1..29。
+	//归零仍然通过 c4efES0 → 402 → Lua，BCS 里的调用点不用改。
 	
 END

@@ -11,6 +11,7 @@
 --   8. load 回调接线（光剑 + 剑式菜单 + HLA 对账）
 --   9. 剑式切换菜单：等级 → 菜单型，已对就不再发；西斯清空
 --  10. HLA 对账：登记/补发/错宗派不处理/706 光环
+--  11. 侵蚀度：读档清旧递增泵、clamp 29、增量/归零、西斯不记、非队友不动
 --
 -- 两个运行时都要 0 failure：
 --   C:\tools\lua-5.2.4_Win64_bin\lua52.exe  <本文件>
@@ -351,7 +352,9 @@ if loadedCb then loadedCb(npc) end
 ok(#calls == 0 and #msgs == 0 and #casts == 0, "回调里非队友什么都不做")
 Reset()
 if loadedCb then loadedCb(sp3) end
-ok(#calls == 0 and #casts == 0, "回调里已同步的队友也不动手")
+ok(CountOp(112) == 0 and CountOp(122) == 0 and #casts == 0,
+	"回调里已同步的队友不动光剑/不发提示")
+ok(CountOp(321) == 7, "但会清一次老档的侵蚀递增泵（" .. CountOp(321) .. " 条）")
 
 --------------------------------------------------
 -- 9. 剑式切换菜单
@@ -428,6 +431,94 @@ local afterKit = NewSprite({
 })
 C4EFJJ(nil, afterKit)
 ok(Casts() == "c4ef604Z", "换宗派后立刻补回被抹掉的 HLA（" .. Casts() .. "）")
+
+--------------------------------------------------
+-- 11. 侵蚀度（Lua 单一写入者）
+--------------------------------------------------
+
+print("[11] 侵蚀度")
+
+-- 读档：清 7 条旧递增泵，把被旧 bug 泵大的值压回 29，并换上图标
+Reset()
+local jedi = NewSprite({ kit = "JediB", slot = 1, level = 12,
+	vars = { ["c4EF_Erosion_Stat"] = 200, ["c4EF_Erosion_Icon"] = 200 } })
+ok(C4EF_SyncErosion(jedi) == true, "读档同步返回 true")
+ok(jedi.vars["c4EF_Erosion_Stat"] == 29, "老档 200 -> clamp 29（" ..
+	tostring(jedi.vars["c4EF_Erosion_Stat"]) .. "）")
+ok(jedi.vars["c4EF_Erosion_Icon"] == 29, "图标变量记成 29")
+ok(CountOp(321) == 7, "清了 7 条旧递增泵（" .. CountOp(321) .. "）")
+ok(Casts() == "c4efEI29", "施放 c4efEI29（" .. Casts() .. "）")
+
+Reset()
+C4EF_SyncErosion(jedi)
+ok(Casts() == "", "数值和图标已经一致 -> 不重复施放")
+
+-- 增量：5 -> 6
+Reset()
+jedi.vars["c4EF_Erosion_Stat"] = 5
+jedi.vars["c4EF_Erosion_Icon"] = 5
+C4EFER1(nil, jedi)
+ok(jedi.vars["c4EF_Erosion_Stat"] == 6, "C4EFER1 +1 -> 6")
+ok(Casts() == "c4efEI6", "换图标 6（" .. Casts() .. "）")
+
+-- 0 以下钳住
+Reset()
+jedi.vars["c4EF_Erosion_Stat"] = 0
+jedi.vars["c4EF_Erosion_Icon"] = 0
+C4EFERM(nil, jedi)
+ok(jedi.vars["c4EF_Erosion_Stat"] == 0, "0 - 1 钳在 0，不会变负")
+ok(Casts() == "", "图标本来就是 0 -> 不重复清")
+
+-- 各档增量
+Reset()
+jedi.vars["c4EF_Erosion_Stat"] = 0
+C4EFER2(nil, jedi)
+C4EFER3(nil, jedi)
+C4EFER4(nil, jedi)
+C4EFER5(nil, jedi)
+ok(jedi.vars["c4EF_Erosion_Stat"] == 14, "2+3+4+5 = 14（" ..
+	tostring(jedi.vars["c4EF_Erosion_Stat"]) .. "）")
+ok(Casts() == "c4efEI2,c4efEI5,c4efEI9,c4efEI14", "每档都换图标（" .. Casts() .. "）")
+
+-- 30 是堕落线：不能钳在 29，否则永远堕落不了
+Reset()
+jedi.vars["c4EF_Erosion_Stat"] = 27
+jedi.vars["c4EF_Erosion_Icon"] = 27
+C4EFER5(nil, jedi)
+ok(jedi.vars["c4EF_Erosion_Stat"] == 30, "27 + 5 钳在 30（" ..
+	tostring(jedi.vars["c4EF_Erosion_Stat"]) .. "）")
+ok(Casts() == "c4efEI29", "图标只做到 29（" .. Casts() .. "）")
+
+-- 归零回调（c4efES0 → 402）
+Reset()
+C4EFER0(nil, jedi)
+ok(jedi.vars["c4EF_Erosion_Stat"] == 0, "C4EFER0 归零侵蚀度")
+ok(jedi.vars["c4EF_Erosion_Icon"] == 0, "图标变量一起归零")
+ok(Casts() == "c4efEI0", "施放 c4efEI0 清图标（" .. Casts() .. "）")
+
+-- 西斯不记侵蚀度（旧脚本：见到非 0 就归零；也没有图标）
+Reset()
+local sith = NewSprite({ kit = "SithA", slot = 2, level = 12,
+	vars = { ["c4EF_Erosion_Stat"] = 7, ["c4EF_Erosion_Icon"] = 3 } })
+ok(C4EF_SyncErosion(sith) == true, "西斯读档同步返回 true")
+ok(sith.vars["c4EF_Erosion_Stat"] == 0, "西斯读档 -> 侵蚀度归零")
+ok(sith.vars["c4EF_Erosion_Icon"] == 0, "西斯读档 -> 图标变量归零")
+ok(Casts() == "c4efEI0", "西斯只施放一次清图标（" .. Casts() .. "）")
+
+Reset()
+sith.vars["c4EF_Erosion_Stat"] = 0
+C4EFER5(nil, sith)
+ok(sith.vars["c4EF_Erosion_Stat"] == 0, "西斯用黑暗技能也不累计")
+ok(#casts == 0, "西斯不换图标")
+
+-- 非队友 / nil
+Reset()
+local enemy = NewSprite({ kit = "JediB", slot = -1, vars = { ["c4EF_Erosion_Stat"] = 5 } })
+C4EFER1(nil, enemy)
+ok(enemy.vars["c4EF_Erosion_Stat"] == 5, "非队友不改侵蚀度")
+ok(#calls == 0 and #casts == 0, "非队友不施放/不改效果")
+ok(C4EF_SyncErosion(enemy) == false, "C4EF_SyncErosion 非队友返回 false")
+ok(C4EF_SyncErosion(nil) == false, "nil 不崩")
 
 --------------------------------------------------
 -- 汇总

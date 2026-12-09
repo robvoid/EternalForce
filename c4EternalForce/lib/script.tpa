@@ -22,11 +22,7 @@ DEFINE_ACTION_FUNCTION script BEGIN
 
 	LAF create_observer STR_VAR name=c4efOBV END
 
-	COPY ~%SCRIPTS%/erosion_icon_1.baf~ ~%workspace%/erosion_icon.baf~
-		FOR (sd=1;sd<30;++sd) BEGIN
-			APPEND_FILE_EVALUATE ~%SCRIPTS%/erosion_icon_2.baf~ EVAL
-		END
-
+	//侵蚀图标已搬到 M_C4EF.lua（402 记账 + 读档重建），不再拼 31 段轮询块
 	COPY ~%SCRIPTS%/styles_switch_skill.baf~ ~%workspace%/styles.baf~
 		APPEND_FILE_EVALUATE ~%SCRIPTS%/styles_abilities.baf~ EVAL
 		//七型持续块只按等级分档，与"第几型"无关（模板里没有 %form%），所以只追加 9 次
@@ -71,7 +67,6 @@ DEFINE_ACTION_FUNCTION script BEGIN
 
 	COPY ~%SCRIPTS%/see_enemy.baf~ ~%workspace%/observer.baf~
 		APPEND_FILE ~%SCRIPTS%/choose_prof.baf~
-		APPEND_FILE ~%workspace%/erosion_icon.baf~
 		APPEND_FILE ~%workspace%/styles.baf~
 		APPEND_FILE ~%workspace%/armor_and_sabre.baf~
 		APPEND_FILE ~%SCRIPTS%/kit_upgrade.baf~

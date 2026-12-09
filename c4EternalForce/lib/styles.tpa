@@ -248,7 +248,8 @@ DEFINE_ACTION_FUNCTION styles BEGIN
 		//不清就会每次进七型各留一条，效果表和存档随使用次数增长
 		LPF ADD_SPELL_EFFECT INT_VAR opcode=321 target=2 timing=0 duration=0 parameter2=0 insert_point=0 STR_VAR resource=~c4efJj7Y~ END
 		LPF ADD_SPELL_EFFECT INT_VAR opcode=321 target=2 timing=0 duration=0 parameter2=0 insert_point=0 STR_VAR resource=~c4efJj7Z~ END
-		LPF CLONE_EFFECT INT_VAR match_opcode=143 opcode=177 parameter1=0 parameter2=2 STR_VAR resource=~c4efES5~ END
+		//侵蚀 +5 也改由 Lua 记账（402 只触发一次；永久 177→309 会每 tick +5）
+		LPF CLONE_EFFECT INT_VAR match_opcode=143 opcode=402 timing=0 duration=0 parameter1=0 parameter2=0 STR_VAR resource=~C4EFER5~ END
 		//进入七型时把「进行中」标记清零：持续块靠 Form7==0 这条边沿来武装计时器，
 		//顺带让老存档里卡在 1 的标记自愈（否则切进七型仍会被还原块立刻命中）
 		LPF CLONE_EFFECT INT_VAR match_opcode=143 opcode=177 parameter1=0 parameter2=2 STR_VAR resource=~c4efJj7Z~ END

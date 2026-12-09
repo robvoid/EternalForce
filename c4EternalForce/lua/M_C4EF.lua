@@ -372,9 +372,86 @@ function C4EF_SyncSprite(sp)
 	return true
 end
 
--- opcode 402 回调（函数名必须 ≤8 字符且全大写）
+--------------------------------------------------
+-- 侵蚀度（0..30；头像图标只有 1..29）
+--------------------------------------------------
+-- 旧实现：技能里挂永久 177 → 309 Increment。op177 按 duration 留在身上，
+-- 引擎每 tick 重新解码 EFF，于是侵蚀度每秒涨好几次、一路冲过 29；
+-- 而图标脚本只认 1..29（没有 >29 的分支），所以图标永远不出现。
+-- 现在技能里的 402 回调是唯一写入口，数值每次施法只变一次。
+local EROSION_VAR = "c4EF_Erosion_Stat"
+local EROSION_ICON_VAR = "c4EF_Erosion_Icon"
+local EROSION_ICON_MAX = 29    -- c4efEI1..29 只做了 29 个图标
+local EROSION_FALL = 30        -- alignment_change.baf 的堕落阈值（不能钳在 29，否则永远堕落不了）
+
+-- 老档身上遗留的「递增泵」：永久 177 的 resource 就是这些 EFF
+local EROSION_PUMPS = {
+	"c4efES0", "c4efES1", "c4efES2", "c4efES3", "c4efES4", "c4efES5", "c4efES-1",
+}
+
+-- 按 resource 清效果（321 Type=0 = 任意 timing）；只清 177 本身，EFF 内容不看
+local function StripByRes(sp, res)
+	if not sp then return end
+	pcall(EEex_GameObject_ApplyEffect, sp, {
+		effectID = 321, targetType = 1, res = res,
+		durationType = 0, duration = 0, dwFlags = 0,
+	})
+end
+
+-- v 已钳好；只在与变量记录不同的时候才施放（c4efEI0 清空，c4efEI1..29 显示）
+local function RefreshErosionIcon(sp, v)
+	local want = v
+	if want < 0 then want = 0 end
+	if want > EROSION_ICON_MAX then want = EROSION_ICON_MAX end
+	if EEex_Sprite_GetLocalInt(sp, EROSION_ICON_VAR) == want then return end
+	Cast(sp, "c4efEI" .. want)
+	EEex_Sprite_SetLocalInt(sp, EROSION_ICON_VAR, want)
+end
+
+-- 只有绝地（JediA..D）记侵蚀度：西斯没有图标、也不需要这个数，
+-- 旧脚本对西斯是「见到非 0 就归零」，这里保持一致。
+local function IsErosionKit(sp)
+	local idx = KitOf(sp)
+	return idx ~= nil and idx <= 4
+end
+
+-- 运行期增量：0..30（30 留给堕落判定，图标仍显示 29）
+local function ErosionAdd(sp, delta)
+	if not IsParty(sp) then return false end
+	if not IsErosionKit(sp) then return false end
+	local v = EEex_Sprite_GetLocalInt(sp, EROSION_VAR) + delta
+	if v < 0 then v = 0 end
+	if v > EROSION_FALL then v = EROSION_FALL end
+	EEex_Sprite_SetLocalInt(sp, EROSION_VAR, v)
+	RefreshErosionIcon(sp, v)
+	C4EF_Dbg("erosion " .. tostring(delta) .. " -> " .. tostring(v) .. " [uuid=" .. Uid(sp) .. "]")
+	return true
+end
+
+-- 读档/换图：先清老档的递增泵，再把被旧 bug 泵大的值压回 29。
+-- 西斯不记这个数（旧脚本也是见到非 0 就归零），直接清零并收图标。
+function C4EF_SyncErosion(sp)
+	if not IsParty(sp) then return false end
+	for i = 1, #EROSION_PUMPS do StripByRes(sp, EROSION_PUMPS[i]) end
+
+	if not IsErosionKit(sp) then
+		EEex_Sprite_SetLocalInt(sp, EROSION_VAR, 0)
+		RefreshErosionIcon(sp, 0)
+		return true
+	end
+
+	local v = EEex_Sprite_GetLocalInt(sp, EROSION_VAR)
+	if v < 0 then v = 0 end
+	if v > EROSION_ICON_MAX then v = EROSION_ICON_MAX end
+	EEex_Sprite_SetLocalInt(sp, EROSION_VAR, v)
+	RefreshErosionIcon(sp, v)
+	return true
+end
+
+-- 402 回调（函数名必须 ≤8 字符且全大写）
 -- C4EFSYNC：宗派标识法术、专攻/精通法术、巡检法术 c4efSabF → 光剑同步
 -- C4EFJJ  ：宗派标识法术 c4efId1..6 → 剑式切换菜单对账
+-- C4EFER* ：侵蚀度增量/归零（安装期按 erosion_value 挂到各技能上）
 function C4EFSYNC(op402, sprite)
 	if not sprite then return end
 	C4EF_SyncSprite(sprite)
@@ -388,12 +465,28 @@ function C4EFJJ(op402, sprite)
 	C4EF_SyncHLA(sprite)
 end
 
--- 换图/读档后校正一次（光剑 → 剑式菜单 → HLA 对账）
+-- 增量回调：资源名按 erosion_value 的绝对值区分（-1 用 C4EFERM）
+function C4EFERM(op402, sprite) ErosionAdd(sprite, -1) end
+function C4EFER1(op402, sprite) ErosionAdd(sprite, 1) end
+function C4EFER2(op402, sprite) ErosionAdd(sprite, 2) end
+function C4EFER3(op402, sprite) ErosionAdd(sprite, 3) end
+function C4EFER4(op402, sprite) ErosionAdd(sprite, 4) end
+function C4EFER5(op402, sprite) ErosionAdd(sprite, 5) end
+
+-- 归零：c4efES0（堕落/救赎/图标清理的旧调用点都还在用这个法术）
+function C4EFER0(op402, sprite)
+	if not IsParty(sprite) then return end
+	EEex_Sprite_SetLocalInt(sprite, EROSION_VAR, 0)
+	RefreshErosionIcon(sprite, 0)
+end
+
+-- 换图/读档后校正一次（光剑 → 剑式菜单 → HLA 对账 → 侵蚀度）
 if EEex_Sprite_AddLoadedListener then
 	pcall(EEex_Sprite_AddLoadedListener, function(sprite)
 		if not sprite then return end
 		C4EF_SyncSprite(sprite)
 		C4EF_SyncStyleMenu(sprite)
 		C4EF_SyncHLA(sprite)
+		C4EF_SyncErosion(sprite)
 	end)
 end
