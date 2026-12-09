@@ -90,7 +90,7 @@ EEex 对它的三件功能都有替代品，但 EEex **缺三类事件**（装�
 | 载体 | 代价 | 现状 |
 |---|---|---|
 | `EEex_Opcode_AddListsResolvedListener(fn)` | 每个 sprite 每 tick 一次回调；最贴近鸟的语义 | **真实频率、暂停时是否停，未在游戏里验过** |
-| `.menu` 的 `enabled` 每帧 tick | 要带一个 `.menu` + 面板生命周期三层（HUD onClose / destroyed / initialized） | buffbot 与 gsCombatStats 已验证 |
+| `.menu` 的 `enabled` 每帧 tick | 要带一个 `.menu` + 面板生命周期三层（HUD onClose / destroyed / initialized） | **已排除**：UI 驱动，只在菜单在栈上时求值，见 §10.1 |
 | 保留鸟 | 实体、挡路、`baldur.bcs`、6 份脚本、每 tick 全扫 | 就是现在这样 |
 
 ---
@@ -117,7 +117,7 @@ EEex 对它的三件功能都有替代品，但 EEex **缺三类事件**（装�
 > 状态量 `c4EF_Jedi_Style_Form7` / `c4EF_Form7Start` 只由 Lua 写，`c4efJj7Y.spl` 与两个标记 EFF 不再生成，
 > 鸟脚本从 57 段降到 **41 段**。
 
-这 57 段搬走之前，必须先选一个调度器并实测：`AddListsResolvedListener` 的频率（含暂停）或用 `.menu` tick。
+剩下这 41 段现在的实际构成、以及为什么排除 `.menu` tick，见 §10。
 
 ### 全部搬完后一起删的东西
 
@@ -132,8 +132,9 @@ EEex 对它的三件功能都有替代品，但 EEex **缺三类事件**（装�
 
 ## 7. 未验证 / 风险
 
-1. **`EEex_Opcode_AddListsResolvedListener` 的触发频率与暂停行为**（设计稿里的 Q1）。它是「55 段」能否搬走的前提；
-   验法：探针里计数 + 打日志，跑 60 秒比对 `Infinity_GetGameTicks()`。
+1. **周期载体的触发频率与暂停行为**（设计稿里的 Q1）。它是剩余 38 段逻辑能否搬走的前提。
+   候选两个：`EEex_Opcode_AddListsResolvedListener` 与 `EEex_AIBase_AddScriptingObjectUpdatedListener`，
+   `.menu` tick 已排除（见 §10.1）。验法：探针里计数 + 打日志，跑 60 秒比对 `Infinity_GetGameTicks()`。
 2. **侵蚀度改动的覆盖率**：402 方案要求所有写 `c4EF_Erosion_Stat` 的法术都挂上；漏一个，图标就会停在那一步。
    现在这些写入点分散在 `skills.tpa` / `alignment_change.baf` / `protrait_icon.tpa` 里。
 3. **鸟的「永不死亡」是静态推演**：`_Exists_Timer` 的刷新块排在销毁块之前、条件相同，所以销毁块永远不匹配。
@@ -150,7 +151,7 @@ ni decompile c4efOBV1.bcs > obv1.baf
 # （一次性脚本放 .qwen/tmp，不进 scripts/）
 ```
 
-当前基线：`c4efOBV1.bcs` = **88 段**；6 只鸟合计 **528 段**。
+当前基线：`c4efOBV1.bcs` = **41 段**；6 只鸟合计 **246 段**。
 
 历史对照（同一套其它组不动，只换光剑 / 七型 / 第一批三块）：
 
@@ -160,7 +161,8 @@ ni decompile c4efOBV1.bcs > obv1.baf
 | v5.0 光剑搬进 Lua 后 | 159 | 3 光剑触发源 + 54 冗余七型 + 102 其它 |
 | 七型去重 + 光剑搬走后 | 114 | 3 + 9 + 102 |
 | 第一批之后 | **87** | 3 + 9 + 75（HLA 19 与剑式学习 8 已迁走） |
-| 七型兜底块（当前） | **88** | 87 + 1（剑式变量不在 1..6 时退回一型） |
+| 七型兜底块 | 88 | 87 + 1（剑式变量不在 1..6 时退回一型） |
+| 侵蚀 31 + 七型 16 搬进 Lua（当前） | **41** | 38 逻辑 + 3 个 1 秒调度入口 |
 
 > 注：光剑那 160 段已经搬进 `M_C4EF.lua`，现在只剩 3 段「每秒叫一次 Lua」的触发源 ——
 > 这正是「用鸟当定时器」的典型，调度器换掉后可以和鸟一起消失。
@@ -253,3 +255,46 @@ REQUIRE_PREDICATE FILE_EXISTS_IN_GAME ~M___EEex.lua~ @-20000
 | `ni validate override\c4ef*.spl` | 214 ok / 0 warning / 0 failed |
 
 **尚未进游戏实测。**
+
+---
+
+## 10. 剩余 41 段（2026-12-09 复核）
+
+已装 `BG2EE_2.7` 的 `c4efOBV1.bcs` 反编译逐块核对：**41 段/只 × 6 = 246 段实例**，
+按来源源文件的 `IF` 数（1+1+2+5+5+8+3+4+10 = 39）+ 鸟自身 2 段，与产物完全对上。
+
+| 源文件 | 段 | 做什么 | 缺什么事件 |
+|---|---:|---|---|
+| `alignment_change.baf` | 10 | 堕落（绝地→SithA/B）、救赎（Rep>17 起 5 天计时、Rep≤18 重置、到期赎回 JediB/C/D） | 声望 / 计时器 |
+| `sabre_check_both.baf` | 8 | C/D 副剑单持 → `DisplayStringHead` + `PauseGame` | 装备变化 |
+| `styles_abilities.baf` | 5 | 四/五型 `See(NearestEnemyOf())` 开、脱战 `c4efJj{4,5}Z` / `c4efSj2Z` 关 | 战斗开始 / 结束 |
+| `armor_check.baf` | 5 | `c4ef[JS]A*` 护甲不在就补发 R | 装备变化 |
+| `kit_upgrade.baf` | 4 | A→B→C→D、SithA→SithB 的 `AddKit` | 等级 / 族变量 |
+| `sabre_fixup.baf` | 3 | 每秒 `SabChk` + `ApplySpellRES("c4efSabF")` | **只是调度入口**，逻辑已在 Lua |
+| `styles_switch_skill.baf` | 2 | 西斯帽子 `c4efSj1-`/`c4efSj2-` 不在就补发 | 装备变化 |
+| `create_observer` 的 `_Exists_Timer` | 2 | 鸟自身防重复生成 / 自毁 | 随鸟一起删 |
+| `see_enemy.baf` | 1 | 设 `c4EF_EnemyEncountedTimer` | 每 tick 求值 `See()` |
+| `choose_prof.baf` | 1 | 弹 `c4EFDia` 选专攻（有意保留的兜底） | 一次性 |
+
+**其中 38 段还有真逻辑，3 段只是「每 1 秒叫一次 Lua」的定时器。**
+
+### 10.1 载体：排除 `.menu` tick
+
+`.menu` 里的 `enabled "expr"` / `text lua` 由**菜单渲染路径**求值，前提是「菜单在栈上 + 当前活动界面是它所属那一层」。
+面板被关、换图、会话销毁、对话/过场（buffbot 的 `_ActionbarVisible()` 就要求 `GetActiveEngine()==worldScreen`）都会让它停。
+所以它适合面板自愈，**不适合队员的后台状态机**——要它常驻就得挂一个零尺寸隐形菜单并接全套生命周期
+（HUD onClose 主收 + destroyed 兜底 + initialized 清脏栈），比保留 3 段 BCS 更脆。
+
+### 10.2 剩下两个引擎侧候选
+
+| 候选 | 源码位置 | 语义 |
+|---|---|---|
+| `EEex_AIBase_AddScriptingObjectUpdatedListener` | `EEex_AIBase_Patch.lua:6-20`：hook 打在 `CGameAIBase::ApplyTriggers()` / `SetTrigger()` / `CMessageSetLastObject::Run()` 入口；`EEex_Marshal.lua:29` 在用 | 「某个 AIBase 的脚本在跑」，最接近鸟的每 AI tick |
+| `EEex_Opcode_AddListsResolvedListener` | `EEex_Opcode.lua:8`（注释：每次效果列表结算后立即回调；高频调用者用 `AddDeferred…`） | 效果列表结算后 |
+
+两者的**实际触发频率、暂停 / 对话时是否走**都还没实测，这是 38 段能否搬走的唯一前提。
+
+### 10.3 迁移顺序
+
+先给「1 秒 tick」找一个非 UI 载体（替掉 `sabre_fixup.baf` 那 3 段），再顺着把 38 段逻辑搬进 Lua。
+这样要实测的只剩一个数：候选钩子的触发频率。

@@ -83,7 +83,9 @@
 
 ## 8 待确认 / 未决
 
-- **调度器选型**：`EEex_Opcode_AddListsResolvedListener` 的触发频率（含暂停时是否停）未实测；不实测就没法动剩余 41 段（侵蚀与七型已搬走）。
+- **调度器选型**：候选收窄为 `EEex_Opcode_AddListsResolvedListener` 与 `EEex_AIBase_AddScriptingObjectUpdatedListener`，
+  两者的触发频率（含暂停时是否停）都未实测；不实测就没法动剩余 41 段（侵蚀与七型已搬走）。
+  `.menu` tick 已排除——它是 UI 渲染路径驱动的，只在菜单在栈上且活动界面匹配时求值，不能当后台调度器（见 `observer-bird-audit.md` §10.1）。
 - **侵蚀度已改成 Lua 单写者**：技能只挂一条 `402`（`timing=0`），值每次施法只变一次；老档里的永久 `177 → 309` 递增泵在读档时用 `321` 按 res 清掉，>29 的值 clamp 到 29。剩余风险只有「新技能忘了登记进 `erosion_value`」和「402 回调本身不可用」，两者都能在安装产物里查（`ni info` 看 402 的 resource）。
 - **内容侧残留（用户暂缓）**：`58→112` 带物品移除的解除、`319` 宗派物品可用性限制、七型禁切换。
 - **存档兼容**：换机制时顺手改变量名（`c4EF_CurKit`→`c4EF_CurrentKit` 就是这么做的），让旧存档里的持久效果失效。
