@@ -112,3 +112,7 @@
     西斯侧不记这个数（与旧脚本「见到非 0 就归零」一致）。
   - 删除 `baf/erosion_icon_1/2.baf` 与 `script.tpa` 里的 29×追加；`c4efES1..5 / ES-1` 的 EFF 不再生成。
   - `tools/test_c4ef.lua` 扩到 96 条断言（两运行时 0 failure）。尚未进游戏实测。
+- 2026-12-09 剑式/光剑机制核对（**未改代码**）：见 `docs/saber-style-mechanics.md`。
+  - 七型剑式是头盔槽的 `c4efJj1..7.itm`，与武器无关；光剑专属只有持剑专攻（prof 1/2/3）与 HLA 精通（11/12/13）。
+  - 「普通剑视为光剑」的推荐路径已写出（`c4efFW*` + 402），唯一硬前提是 `248/272` 在 creature 上可用，**尚未实测**。
+  - 顺带记录：`c4efJW/SW4*`（JediB/SithA 精通系列）仍挂基础 PF，真正精通 PF 在 `W3*`。
