@@ -131,10 +131,10 @@ end
 
 EEex_Sprite_AddLoadedListener = function(cb) loadedCb = cb end
 
--- 游戏时钟（30 ticks/秒，暂停冻结）：七型的 Form7Start 用它算时长
+-- 游戏时钟（实测毫秒，暂停冻结）：七型的 Form7Start 用它算时长
 local gameTicks = 100000
 Infinity_GetGameTicks = function() return gameTicks end
-local function Advance(sec) gameTicks = gameTicks + sec * 30 end
+local function Advance(sec) gameTicks = gameTicks + sec * 1000 end
 
 Infinity_DisplayString = function() end
 

@@ -14,7 +14,7 @@
 
 1. **关键形态/等级由 CLAB 写 local**，Lua 读 local 决定行为；混合形态（部分脚本、部分 Lua）可接受。
 2. **1 秒一次的轻量去重可接受**（用于幂等校正，不做重逻辑）。
-3. Lua 必须同时跑 **Lua 5.2.4 与 LuaJIT 2.1**，两边输出逐字节一致（`tools/test_c4ef.lua` 73 条断言）。
+3. Lua 必须同时跑 **Lua 5.2.4 与 LuaJIT 2.1**，两边输出逐字节一致（`tools/test_c4ef.lua` 125 条断言）。
 4. **v5.0 起硬依赖 EEex**：`c4EternalForce.tp2` 有 `REQUIRE_PREDICATE FILE_EXISTS_IN_GAME ~M___EEex.lua~ @-20000`，
    `lib/_always.tph` 的 `c4ef_eeex` 由该判定给出。`c4ef_lua_sabre=0` 的回落分支已不可达（剑式菜单与 HLA 对账的脚本块已删），
    要回落只能用 4.5 版。
@@ -40,7 +40,7 @@
 | 光剑给/收 | `sabre_check.baf`（160）→ `sabre_fixup.baf`（3） | **3**（原 160） | ✅ 已完成 | 402 + `AddLoadedListener` + 1 秒巡检入口 |
 | 剑式菜单发放 | `styles_switch_skill.baf` 前 8 块 | **0**（原 8） | ✅ 已完成 | CLAB `ABILITY7`（3/6/9/12/15 级列）+ `c4efId*` 的 402 `C4EFJJ` |
 | HLA 学习补发 | `skills_HLA_1/2.baf` | **0**（原 19） | ✅ 已完成 | `AP_C4EF*W` 拾取包装 + `C4EF_SyncHLA`（读档/换宗派） |
-| 七型持续与还原 | `styles_form7_last/end/fallback.baf`（已删） | **0**（原 60） | ✅ 已完成 | Lua 单写者：入口 `402 → C4EFJS0`、堕落 `402 → C4EFJS1`、读档 + 每秒 `c4efSabF` 巡检 `C4EF_SyncForm7`；`Form7Start` 用 `Infinity_GetGameTicks`（30/s），时长 12–60 s + 120 s 硬上限 |
+| 七型持续与还原 | `styles_form7_last/end/fallback.baf`（已删） | **0**（原 60） | ✅ 已完成 | Lua 单写者：入口 `402 → C4EFJS0`、堕落 `402 → C4EFJS1`、读档 + 每秒 `c4efSabF` 巡检 `C4EF_SyncForm7`；`Form7Start` 用 `Infinity_GetGameTicks`（**毫秒**），时长 12–60 s + 120 s 硬上限 |
 | 侵蚀状态↔图标 | `erosion_icon_1/2.baf` | **0**（原 31） | ✅ 已完成 | 技能挂 `402 → C4EFER*`（每次施法 ±n 一次），Lua 写 local + 施放 `c4efEI%d`；读档清旧递增泵并 clamp |
 | 转职推进 + 堕落/救赎 | `kit_upgrade.baf` + `alignment_change.baf` | 14 | 未搬 | 状态机（无升级/声望事件 → 需调度器） |
 | 双剑 C/D 冲突提示 | `sabre_check_both.baf` | 8 | 未搬 | 并进 `C4EF_SABRES` 同源校正 |
@@ -127,9 +127,14 @@
     入口 `c4efJj7-` 挂 `402 → C4EFJS0`（清旧 `177` 写入者、`Form7=1`、`Form7Start=Infinity_GetGameTicks()`），
     读档 `C4EF_SyncForm7(sp, true)`（清旧写入者 + 对账），运行中借 `c4efSabF` 的每秒 402 走 `C4EF_SyncForm7(sp)`；
     堕落 `c4efSj[12]-` 的 `177` 改 `402 → C4EFJS1`（归零）。
-  - 时长 = `6 + 6*档位`（18–19 级 12 秒 … 34 级以上 60 秒）+ 120 秒硬上限；`Infinity_GetGameTicks` 30 tick/秒、暂停冻结。
+  - 时长 = `6 + 6*档位`（18–19 级 12 秒 … 34 级以上 60 秒）+ 120 秒硬上限；`Infinity_GetGameTicks` 实际是毫秒、暂停冻结（见下条修正）。
     没有起始时刻（老档/异常）一律按到期还原；上一型 `Jedi_Style ∉ 1..6` 时退回一型（沿用原 fallback 语义）。
   - 删除 `baf/styles_form7_last/end/fallback.baf`、`c4efJj7Y.spl` 与两个标记 EFF；`script.tpa` 的 16 次追加去掉。
   - 已装产物核对：`c4efOBV1.bcs` **41 段**、无任何 `c4efJj7`/`Form7` 引用；`c4efJj7-` = 321(Y)+321(Z)+402 JS0+402 ER5+143；
     `c4efJj71..76` 不再含 321(Y/Z) 与 177(Z)；`ni validate --strict` 9 支全 ok。
   - `tools/test_c4ef.lua` 新增七型一节（武装/12 秒与 60 秒到期/切走只清标记/入口与堕落 402/读档清写入者），两运行时 0 failure。**尚未进游戏实测。**
+- 2026-12-09 七型计时单位修正：`FORM7_TPS` 从 30 改为 **1000**。
+  - 真因：`Infinity_GetGameTicks()` 实测返回**毫秒**（gsCombatStats 2026-12-05 游戏内校准：3 秒墙钟涨 2460–2940），
+    EEex 文档写的 `m_gameTime × TIMER_UPDATES_PER_SECOND(30)` 与实际不符。按 30 算阈值小 33 倍，
+    12 秒的七型约 0.36 秒就被判到期（又会表现成「秒回」）。
+  - 同步：`tools/test_c4ef.lua` 的时钟桩改为按毫秒推进；断言数与两运行时结果不变（125 条 / 0 failure）。**仍需进游戏确认一次实际时长。**
