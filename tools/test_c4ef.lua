@@ -131,10 +131,15 @@ end
 
 EEex_Sprite_AddLoadedListener = function(cb) loadedCb = cb end
 
--- 游戏时钟（实测毫秒，暂停冻结）：七型的 Form7Start 用它算时长
+-- 游戏时钟：ticks/秒 = 30 × Maximum Frame Rate（暂停冻结），七型的 Form7Start 用它算时长
 local gameTicks = 100000
+local fps = 30
 Infinity_GetGameTicks = function() return gameTicks end
-local function Advance(sec) gameTicks = gameTicks + sec * 1000 end
+Infinity_GetINIString = function(section, key, def)
+	if section == "Program Options" and key == "Maximum Frame Rate" then return tostring(fps) end
+	return def
+end
+local function Advance(sec) gameTicks = gameTicks + sec * 30 * fps end
 
 Infinity_DisplayString = function() end
 
@@ -581,6 +586,25 @@ Advance(1)
 Reset()
 C4EF_SyncForm7(f7b)
 ok(Casts() == "c4efJj76", "60 秒到期还原到六型（" .. Casts() .. "）")
+
+-- 60 fps：ticks/秒 = 1800，时长仍按游戏秒算（写死 1000 会在这里提前一半还原）
+fps = 60
+Reset()
+local f7g = NewSprite({
+	kit = "JediC", slot = 2, level = 18,
+	equipped = { "c4efJj7" },
+	vars = { ["c4EF_Jedi_Style"] = 2 },
+})
+C4EF_SyncForm7(f7g)
+Advance(11)
+Reset()
+C4EF_SyncForm7(f7g)
+ok(#casts == 0, "60 fps：18 级 11 秒时还不到期")
+Advance(1)
+Reset()
+C4EF_SyncForm7(f7g)
+ok(Casts() == "c4efJj72", "60 fps：12 秒到期还原到二型（" .. Casts() .. "）")
+fps = 30
 
 -- 中途切走（帽子换成别的型）：只清标记，不还原
 Reset()

@@ -27,6 +27,7 @@
 | 402 回调毫无反应（连日志都没有） | 402 用 resource 当 Lua **全局函数名**，找不到就静默返回；且名字必须 ≤8 字符、全大写 | 先确认 `M_*.lua` 真的加载、函数名对得上；埋 `print` 面包屑（走 EEex 控制台） |
 | 调试日志被刷屏 | `EEex_Sprite_AddLoadedListener` 对场上**每个生物**（含 NPC）各回调一次 | 逐 sprite 处理器对不符合条件的对象**静默返回**，只在真正命中分支打日志 |
 | `M_*.lua` 一加载游戏就崩（`0xC0000005`） | `M_*.lua` 在 UI 初始化阶段加载，此时引擎函数不可用 | 顶层只放纯 Lua；引擎调用放到运行期回调里 |
+| 时长类效果随玩家改刷新率整体漂移（60 fps 下只有一半、30 fps 下多 11%），且没有任何报错 | `Infinity_GetGameTicks()` 的 ticks/**游戏**秒 **= 30 × Maximum Frame Rate**（`2 × TIMER_UPDATES_PER_SECOND × m_gameTime`，`m_gameTime` 每秒涨 帧率/2），不是固定毫秒：30 fps = 900、60 fps = 1800。写死 `1000` 只在 30 fps 勉强近似 | 不要写死常量：启动时读 `Maximum Frame Rate` 定 `TICKS_PER_SEC = 30 × fps`，所有时长阈值从这一个常量派生；换 30↔60 fps 后重测时长。**别用 `Infinity_GetClockTicks()`（SDL 真实毫秒）反推**——游戏时钟在 60 fps 下比真实时间快一倍，真实 ticks/s ≈ 帧率²（30 → 900、60 → 3600），反推正好得两倍（gsCombatStats 0.26.0 踩过，0.90.4 删除）。详见 `eeex-refactor-plan.md` §9 的 2026-12-10 条目 |
 
 ## 三、设计习惯（比上面几条更省时间）
 

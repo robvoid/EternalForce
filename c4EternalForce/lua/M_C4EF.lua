@@ -454,17 +454,19 @@ end
 -- 旧实现：9 个启动块（按等级分档武装计时器）+ 6 个还原块 + 1 个兜底，共 16 段观察者鸟脚本。
 -- 现在两个状态量都由 Lua 写：
 --   c4EF_Jedi_Style_Form7  0/1        「七型进行中」
---   c4EF_Form7Start        毫秒       本场开始时刻（Infinity_GetGameTicks，暂停冻结）
+--   c4EF_Form7Start        ticks      本场开始时刻（Infinity_GetGameTicks；ticks/秒 = 30 × 帧率）
 -- 入口 c4efJj7- 挂 402 → C4EFJS0 开一场；读档与每秒 SabF 巡检都走 C4EF_SyncForm7。
 -- 时长 = 6 + 6*档位（18–19 级 12 秒 … 34 级以上 60 秒），另有 120 秒硬上限。
 local FORM7_VAR = "c4EF_Jedi_Style_Form7"
 local FORM7_START = "c4EF_Form7Start"
 local FORM7_CAP = 120
 local FORM7_BANDS = { 20, 22, 24, 26, 28, 30, 32, 34 }
--- Infinity_GetGameTicks() 实测是**毫秒**（gsCombatStats 2026-12-05 游戏内校准：
--- 3 秒墙钟涨 2460–2940；EEex 文档写的 m_gameTime×30 与实际不符）。
--- 按 30 算七型会早结束约 33 倍，所以这里必须是 1000。
-local FORM7_TPS = 1000
+-- 引擎时钟的 ticks/秒 = 30 × 帧率，不是固定毫秒：
+--   Infinity_GetGameTicks() = 2 × TIMER_UPDATES_PER_SECOND × m_gameTime，
+--   m_gameTime 固定 15 Hz，TIMER_UPDATES_PER_SECOND 跟「Program Options / Maximum Frame Rate」走。
+-- 所以 30 fps → 900、60 fps → 1800。写死 1000 在 30 fps 偏长 11%，
+-- 60 fps 下只剩 0.55 倍时长（七型会提前还原）。比例由 Form7Tps() 按配置读，别写死。
+local FORM7_TPS_FALLBACK = 900   -- 30 fps 的引擎默认值
 
 local function IsJediKit(kitName)
 	return kitName == "JediA" or kitName == "JediB" or kitName == "JediC" or kitName == "JediD"
@@ -485,6 +487,18 @@ local function NowTicks()
 	local ok, t = pcall(Infinity_GetGameTicks)
 	if ok and t then return t end
 	return nil
+end
+
+-- ticks/秒：读「Maximum Frame Rate」→ 30 × fps；读不到按 30 fps（900）。
+-- 不要拿 Infinity_GetClockTicks()（SDL 真实毫秒）反推：游戏时钟在 60 fps 下比真实时间快一倍。
+local function Form7Tps()
+	local fps
+	if type(Infinity_GetINIString) == "function" then
+		local ok, v = pcall(Infinity_GetINIString, "Program Options", "Maximum Frame Rate", "30")
+		if ok then fps = tonumber(v) end
+	end
+	if not fps or fps < 1 or fps > 500 then return FORM7_TPS_FALLBACK end
+	return 30 * fps
 end
 
 local function ClearForm7(sp)
@@ -528,7 +542,7 @@ function C4EF_SyncForm7(sp, fromLoad)
 		if dur > FORM7_CAP then dur = FORM7_CAP end
 		if not now or not start or start <= 0 or now < start then
 			RestoreForm7(sp)          -- 没有起点（老档 / 异常）按到期处理
-		elseif (now - start) >= dur * FORM7_TPS then
+		elseif (now - start) >= dur * Form7Tps() then
 			RestoreForm7(sp)
 		end
 	elseif hat7 then
