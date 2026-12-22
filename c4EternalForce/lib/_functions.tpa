@@ -735,7 +735,7 @@ DEFINE_ACTION_FUNCTION create_observer STR_VAR name=~~ conditions=~True()~ BEGIN
 IF
 	InPartyAllowDead(Player%slot%)
 	%conditions%
-	// !Exists("%name%%slot%")
+	!Exists("%name%%slot%")
 	!GlobalTimerNotExpired("%name%%slot%_Exists_Timer","Global")
 THEN
 	RESPONSE #100
