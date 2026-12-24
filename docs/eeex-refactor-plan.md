@@ -2,7 +2,7 @@
 
 > 目标：把"靠全局/观察者脚本轮询"的机制搬进 Lua，让 BCS 侧只剩薄入口。
 > 本文是方案 + 进度台帐；分组的逐块审计见同目录 `observer-bird-audit.md`，踩坑细节见 `weidu-eeex-pitfalls.md`。
-> 基线：**v5.1**（2026-12-16，EEex 硬依赖）。旧基线 v5.0（`6075a08`）与 v4.5 的数字保留在 §9 变更记录里做对照。
+> 基线：**v5.2**（2026-12-24，EEex 硬依赖）。旧基线 v5.1（`99daa10`）、v5.0（`6075a08`）与 v4.5 的数字保留在 §9 变更记录里做对照。
 > **v5.1 收口（2026-12-16）**：本版先做到这里。剩余 38 段观察者脚本（阶段 2 / 6b / 7）与减负顺位 ②–⑤ 不在 5.1 范围内，留待后续版本。
 
 ## 1 为什么改
@@ -294,3 +294,6 @@
 - 2026-12-16 **v5.1 收版**：`c4EternalForce.tp2` 的 `VERSION ~v5.1~`、`c4EternalForceVer=510`（版本标记 `c4EternalForce_version_510.mrk`、被动 local 同步），`package_mod.bat` 的 `mod_version=v5.1`；README 头部版本改为 5.1 并在更新历史加 5.1 条目（汇总 v5.0 之后的光剑/Lua 同步、侵蚀度 5 档+消息栏播报、七型状态机与帧率换算、HLA/剑式菜单补发与排序、每次巡检背包查询降本）。
   - `M_C4EF.lua` 的 `C4EF_DEBUG` 置 `false`（发布默认关闭，`[C4EF]` 面包屑不再进控制台/消息栏）。
   - **范围收口**：v5.1 先做到这里 —— 观察者脚本停在 41 段/只（6 只 246；38 段待迁 + 3 段薄入口），阶段 2 / 6b / 7 与 `observer-bird-audit.md` §11 减负顺位 ②–⑤ 留待后续版本；`tools/test_c4ef.lua` 当前 177 条断言、两运行时 0 failure、输出一致。
+- 2026-12-22 `fix observers`（`f49a855`）：`lib/_functions.tpa` 的 `create_observer` 生成块恢复 `!Exists("%name%%slot%")`。
+  这一行此前被注释掉，只剩 `!GlobalTimerNotExpired("%name%%slot%_Exists_Timer","Global")`——计时器到期后在场上再生成一只，观察者鸟无限增殖。
+- 2026-12-24 **v5.2**：`c4EternalForce.tp2` 的 `VERSION ~v5.2~`、`c4EternalForceVer=520`（版本标记 `c4EternalForce_version_520.mrk`、被动 local 同步），`package_mod.bat` 的 `mod_version=v5.2`；README 头部版本改为 5.2 并在更新历史加一条（修复观察者脚本无限增殖）。无其它功能改动。
